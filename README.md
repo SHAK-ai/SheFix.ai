@@ -65,14 +65,14 @@ code --install-extension shefix-ai-0.4.0.vsix --force
 
 ## Multi-agent web app
 
-On Vercel, the React client and FastAPI LangGraph route share the same origin (`/api/chat`). The Render blueprint is an optional separate API deployment when durable managed Postgres is required.
+On Vercel, the React client and FastAPI LangGraph route share the same origin (`/api/chat`). Vercel also exposes `/api/health`, including non-sensitive Tavus configuration readiness flags.
 
-The `backend/` directory contains the FastAPI + LangGraph service; `web/` contains its React/Vite client. Start locally with Python 3.11+, `pip install -r backend/requirements.txt`, `uvicorn backend.app.main:app --reload`, and `cd web; npm install; npm run dev`. Set `GROQ_API_KEY` in the backend environment. Local graph memory uses SQLite; configure a managed Postgres checkpointer before scaling to multiple serverless instances. The VS Code extension separately uses Copilot's supported Language Model API, then calls the Vercel Groq supervisor endpoint.
+The `backend/` directory contains the FastAPI + LangGraph service; `web/` contains its React/Vite client. Start locally with Python 3.11+, `pip install -r backend/requirements.txt`, `uvicorn backend.app.main:app --reload`, and `cd web; npm install; npm run dev`. Set `GROQ_API_KEY` in the backend environment. Local graph memory uses SQLite. The production Vercel function currently uses temporary instance-local SQLite, so checkpoints are not durable across cold starts; provision Neon Postgres, set `DATABASE_URL` as a Vercel Production secret, and redeploy to enable `AsyncPostgresSaver`. The VS Code extension separately uses Copilot's supported Language Model API, then calls the Vercel Groq supervisor endpoint.
 
-See [Technical Requirements](TECHNICAL_REQUIREMENTS.md), [Product Requirements](PRODUCT_REQUIREMENTS.md), [UI/UX Brief](UI_UX_BRIEF.md), [Backend Schema](BACKEND_SCHEMA.md), [High-Level Design](HIGH_LEVEL_DESIGN.md), and [Low-Level Design](LOW_LEVEL_DESIGN.md). The submission still needs a public GitHub URL and recorded walkthrough supplied by the project owner.
+See [Technical Requirements](TECHNICAL_REQUIREMENTS.md), [Product Requirements](PRODUCT_REQUIREMENTS.md), [UI/UX Brief](UI_UX_BRIEF.md), [Backend Schema](BACKEND_SCHEMA.md), [High-Level Design](HIGH_LEVEL_DESIGN.md), and [Low-Level Design](LOW_LEVEL_DESIGN.md). The public repository and live URL are ready. `output/pdf/SheFix.ai_Pitch_Draft.pdf` is a draft; add a genuine production screenshot and a recorded 2-3 minute walkthrough before final submission.
 
 ## Security boundary
 
-The Render blueprint also provisions a demo Postgres database; set `DATABASE_URL` to use durable LangGraph checkpoints. Render's free Postgres expires, so do not treat it as long-term user storage.
+The legacy `render.yaml` blueprint is not required for the Vercel + Neon deployment path. Use Neon Postgres for durable production checkpoints and review its current retention and free-tier limits before relying on it for long-term user data.
 
-Do not store Gmail or Google passwords. Use Google OAuth or a managed auth provider. Do not generate or expose OpenAI/Groq keys for users from the extension; keep provider keys server-side, apply quotas, and meter usage. The preview Tavus routes are not yet a complete public authentication, Neon quota, or Stripe billing system.
+Do not store Gmail or Google passwords. Use Google OAuth or a managed auth provider. Do not generate or expose OpenAI/Groq keys for users from the extension; keep provider keys server-side, apply quotas, and meter usage. The current project does not include user registration, Neon account management, or Stripe billing. Tavus conversation minutes are account-managed; if Tavus returns HTTP 402, the Pal is unavailable while the guide remains usable.
