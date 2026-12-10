@@ -71,4 +71,6 @@ See [Technical Requirements](TECHNICAL_REQUIREMENTS.md), [Product Requirements](
 
 ## Security boundary
 
+The Render blueprint also provisions a demo Postgres database; set `DATABASE_URL` to use durable LangGraph checkpoints. Render's free Postgres expires, so do not treat it as long-term user storage.
+
 Do not store Gmail or Google passwords. Use Google OAuth or a managed auth provider. Do not generate or expose OpenAI/Groq keys for users from the extension; keep provider keys server-side, apply quotas, and meter usage. The preview Tavus routes are not yet a complete public authentication, Neon quota, or Stripe billing system.

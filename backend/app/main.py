@@ -3,15 +3,23 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from .graph import build_graph
 from .schemas import ChatRequest, ChatResponse, GuideStep
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async with AsyncSqliteSaver.from_conn_string(os.getenv("SHEFIX_CHECKPOINT_DB", "shefix-checkpoints.sqlite")) as saver:
-        app.state.graph = build_graph(saver)
-        yield
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if database_url:
+        async with AsyncPostgresSaver.from_conn_string(database_url) as saver:
+            await saver.setup()
+            app.state.graph = build_graph(saver)
+            yield
+    else:
+        async with AsyncSqliteSaver.from_conn_string(os.getenv("SHEFIX_CHECKPOINT_DB", "shefix-checkpoints.sqlite")) as saver:
+            app.state.graph = build_graph(saver)
+            yield
 
 
 app = FastAPI(title="SheFix.ai Multi-Agent API", version="1.0.0", lifespan=lifespan)

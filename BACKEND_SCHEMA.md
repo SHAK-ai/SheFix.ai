@@ -7,7 +7,7 @@ Request: `{thread_id, message, command?, output?, shell?, os?}`. Limits: 8 KB qu
 `messages` (LangGraph reducer/history), redacted command/output, shell/OS, supervisor route, specialist findings, docs references, final answer/summary/steps, agent trace.
 
 ## Persistence
-LangGraph SQLite checkpointer is the local starter default. Production multi-instance deployments must use a managed Postgres checkpointer and retain `thread_id` as the conversation key; configure database pooling, retention and migrations before public launch.
+LangGraph SQLite checkpointer is the local starter default. When `DATABASE_URL` is present, the service uses LangGraph's Postgres checkpointer and runs setup migrations at startup. The Render blueprint provisions a free Postgres database for demo memory; the provider's free database has a limited lifetime, so retain backups and configure a durable managed database before public launch.
 
 ## Security
 Groq credentials are environment secrets. CORS is explicit. Never persist raw credentials; sanitize terminal data before API submission. Tool allow-list is read-only documentation lookup; no shell execution tool exists.
