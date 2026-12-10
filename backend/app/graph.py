@@ -1,4 +1,5 @@
 import os
+import re
 from typing import Annotated, TypedDict
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.tools import tool
@@ -73,7 +74,10 @@ def documentation(state: SheFixState) -> SheFixState:
 def supervise(state: SheFixState) -> SheFixState:
     prompt = SystemMessage(content=("You are SheFix.ai's supervisor and safety reviewer. Turn the specialist result into a "
         "clear answer for a complete beginner. Keep steps to at most 3, prefer inspection before changes, do not invent "
-        "commands, and flag risk. Return JSON: summary, answer, steps[{title,explanation,command,risky}]."))
+        "commands, and flag risk. Never recommend force flags, deletion, killing processes, privilege escalation, "
+        "or broad automatic repairs. For an npm missing-script error, first recommend `npm run` to list scripts and "
+        "check package.json; do not recommend installing or auditing packages. Return JSON: "
+        "summary, answer, steps[{title,explanation,command,risky}]. Keep all commands short and non-destructive."))
     history = state.get("messages", [])[-6:]
     response = _model().invoke([prompt, *history, HumanMessage(content=f"Specialist result: {state.get('diagnosis','')}\nDocs: {state.get('docs','')}")])
     import json
@@ -81,6 +85,21 @@ def supervise(state: SheFixState) -> SheFixState:
     try:
         data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
         steps = data.get("steps", [])[:3]
+        safe_steps = []
+        for item in steps:
+            if not isinstance(item, dict):
+                continue
+            command = str(item.get("command") or "").strip()
+            dangerous = bool(re.search(r"(?:--force|\bforce\b|\brm\b|\bdel\b|\bremove-item\b|\bkill\b|\bstop-process\b|\bsudo\b|\bformat\b|\breset\s+--hard\b|\baudit\s+fix)", command, re.I))
+            if dangerous:
+                command = ""
+            safe_steps.append({
+                "title": str(item.get("title", "Next step"))[:160],
+                "explanation": str(item.get("explanation", "Follow this step and check the result."))[:1200],
+                "command": command[:500] or None,
+                "risky": bool(item.get("risky", False)) or dangerous,
+            })
+        steps = safe_steps
         summary = str(data.get("summary", "Terminal issue analyzed"))[:400]
         answer = str(data.get("answer", "Please inspect the error output and try the verified steps."))[:5000]
     except Exception:

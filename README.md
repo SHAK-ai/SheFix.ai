@@ -65,6 +65,8 @@ code --install-extension shefix-ai-0.4.0.vsix --force
 
 ## Multi-agent web app
 
+On Vercel, the React client and FastAPI LangGraph route share the same origin (`/api/chat`). The Render blueprint is an optional separate API deployment when durable managed Postgres is required.
+
 The `backend/` directory contains the FastAPI + LangGraph service; `web/` contains its React/Vite client. Start locally with Python 3.11+, `pip install -r backend/requirements.txt`, `uvicorn backend.app.main:app --reload`, and `cd web; npm install; npm run dev`. Set `GROQ_API_KEY` in the backend environment. Local graph memory uses SQLite; configure a managed Postgres checkpointer before scaling to multiple serverless instances. The VS Code extension separately uses Copilot's supported Language Model API, then calls the Vercel Groq supervisor endpoint.
 
 See [Technical Requirements](TECHNICAL_REQUIREMENTS.md), [Product Requirements](PRODUCT_REQUIREMENTS.md), [UI/UX Brief](UI_UX_BRIEF.md), [Backend Schema](BACKEND_SCHEMA.md), [High-Level Design](HIGH_LEVEL_DESIGN.md), and [Low-Level Design](LOW_LEVEL_DESIGN.md). The submission still needs a public GitHub URL and recorded walkthrough supplied by the project owner.

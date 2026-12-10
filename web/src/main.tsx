@@ -16,7 +16,8 @@ function App() {
     try {
       const threadId = sessionStorage.getItem('shefix.thread') ?? crypto.randomUUID();
       sessionStorage.setItem('shefix.thread', threadId);
-      const response = await fetch(`${import.meta.env.VITE_API_URL ?? 'https://shefix-langgraph-api.onrender.com'}/api/chat`, {
+      const apiBase = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? window.location.origin : 'http://localhost:8000');
+      const response = await fetch(`${apiBase}/api/chat`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ thread_id: threadId, message: question || 'Explain this failed terminal command simply.', command, output, shell: 'PowerShell', os: navigator.platform }),
       });

@@ -3,6 +3,9 @@
   "buildCommand": "npm run build:web",
   "outputDirectory": "web/dist",
   "functions": {
+    "api/**/*.py": {
+      "maxDuration": 60
+    },
     "api/**/*.ts": {
       "maxDuration": 30
     }

@@ -4,8 +4,8 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import MemorySaver
 from backend.app import graph as graph_module
-from backend.app.main import app
-from backend.app.graph import official_docs_for_cli, route
+from backend.app.main import app, redact_terminal
+from backend.app.graph import official_docs_for_cli, route, supervise
 
 
 def test_health_and_missing_groq_configuration():
@@ -21,6 +21,13 @@ def test_request_schema_rejects_invalid_thread_id():
     with TestClient(app) as client:
         response = client.post("/api/chat", json={"thread_id": "x", "message": "Help"})
         assert response.status_code == 422
+
+
+def test_backend_redacts_secrets_before_graph_processing():
+    text = redact_terminal("GROQ_API_KEY=gsk_examplesecret Authorization: Bearer abcdefghijklmnop", 8000)
+    assert "gsk_examplesecret" not in text
+    assert "abcdefghijklmnop" not in text
+    assert text.count("[REDACTED]") == 2
 
 
 def test_supervisor_routes_errors_and_documentation_tool_is_allowlisted():
@@ -47,3 +54,14 @@ def test_complete_langgraph_supervisor_flow_with_stubbed_models(monkeypatch):
     assert result["summary"] == "Build failed"
     assert result["trace"] == ["supervisor", "diagnosis-agent", "supervisor-review"]
     assert len(result["steps"]) == 1
+
+
+def test_supervisor_drops_force_repair_commands(monkeypatch):
+    class StubModel:
+        def invoke(self, messages):
+            return AIMessage(content='{"summary":"Missing npm script","answer":"Check available scripts first.","steps":[{"title":"List scripts","explanation":"This shows scripts configured in package.json.","command":"npm audit fix --force"}]}')
+
+    monkeypatch.setattr(graph_module, "_model", lambda: StubModel())
+    result = supervise({"messages": [], "diagnosis": "npm reported a missing script"})
+    assert result["steps"][0]["command"] is None
+    assert result["steps"][0]["risky"] is True
