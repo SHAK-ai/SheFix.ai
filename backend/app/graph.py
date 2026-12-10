@@ -102,6 +102,15 @@ def supervise(state: SheFixState) -> SheFixState:
         steps = safe_steps
         summary = str(data.get("summary", "Terminal issue analyzed"))[:400]
         answer = str(data.get("answer", "Please inspect the error output and try the verified steps."))[:5000]
+        context = f"{state.get('command', '')} {state.get('output', '')} {state.get('diagnosis', '')}".lower()
+        if "missing script" in context and "npm" in context:
+            summary = "npm could not find the requested script"
+            answer = "The script name after `npm run` is not listed in this project's package.json. First check the available names, then use the exact one shown there."
+            steps = [
+                {"title": "List the scripts this project already has", "explanation": "Run this from the project folder. It only displays the script names and does not change files.", "command": "npm run", "risky": False},
+                {"title": "Check the scripts in package.json", "explanation": "In VS Code's Explorer, click package.json and find the `scripts` section. Compare the name you typed with the names listed there. Don't add a new script unless the project instructions tell you what it should run.", "command": None, "risky": False},
+                {"title": "Retry using a listed script name", "explanation": "Use the exact script name from the list. For example, if you see `build`, run `npm run build`. If no matching script exists, ask the project owner which one to use.", "command": None, "risky": False},
+            ]
     except Exception:
         steps, summary, answer = [], "Terminal issue analyzed", raw[:5000]
     return {"messages": [AIMessage(content=answer)], "answer": answer, "summary": summary,

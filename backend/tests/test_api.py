@@ -62,6 +62,17 @@ def test_supervisor_drops_force_repair_commands(monkeypatch):
             return AIMessage(content='{"summary":"Missing npm script","answer":"Check available scripts first.","steps":[{"title":"List scripts","explanation":"This shows scripts configured in package.json.","command":"npm audit fix --force"}]}')
 
     monkeypatch.setattr(graph_module, "_model", lambda: StubModel())
-    result = supervise({"messages": [], "diagnosis": "npm reported a missing script"})
+    result = supervise({"messages": [], "diagnosis": "unknown tool could not be found"})
     assert result["steps"][0]["command"] is None
     assert result["steps"][0]["risky"] is True
+
+
+def test_missing_npm_script_uses_beginner_safe_windows_steps(monkeypatch):
+    class StubModel:
+        def invoke(self, messages):
+            return AIMessage(content='{"summary":"Build failed","answer":"Try editing the project.","steps":[{"title":"Edit files","explanation":"Use nano.","command":"nano package.json"}]}')
+
+    monkeypatch.setattr(graph_module, "_model", lambda: StubModel())
+    result = supervise({"messages": [], "command": "npm run build", "output": "Missing script: build", "shell": "PowerShell"})
+    assert result["steps"][0]["command"] == "npm run"
+    assert all("nano" not in (step["explanation"] + (step["command"] or "")).lower() for step in result["steps"])
