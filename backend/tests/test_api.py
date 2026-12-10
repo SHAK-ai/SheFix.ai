@@ -1,7 +1,7 @@
 import os
 import asyncio
 from fastapi.testclient import TestClient
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 from backend.app import graph as graph_module
 from backend.app.main import app, redact_terminal
@@ -54,6 +54,32 @@ def test_complete_langgraph_supervisor_flow_with_stubbed_models(monkeypatch):
     assert result["summary"] == "Build failed"
     assert result["trace"] == ["supervisor", "diagnosis-agent", "supervisor-review"]
     assert len(result["steps"]) == 1
+
+
+def test_supervisor_normalizes_persisted_multi_agent_history(monkeypatch):
+    captured = []
+
+    class StubModel:
+        def invoke(self, messages):
+            captured.extend(messages)
+            return AIMessage(content='{"summary":"Follow-up","answer":"Check the listed npm scripts.","steps":[]}')
+
+    monkeypatch.setattr(graph_module, "_model", lambda: StubModel())
+    supervise({
+        "messages": [
+            HumanMessage(content="Help with npm start"),
+            AIMessage(content="Diagnosis: start script is missing"),
+            AIMessage(content="Supervisor: check package.json"),
+            HumanMessage(content="What did we find?"),
+            AIMessage(content="Diagnosis: npm did not find start"),
+        ],
+        "diagnosis": "The start script is missing",
+        "command": "npm start",
+    })
+    transcript = captured[1:]
+    roles = [message.type for message in transcript]
+    assert all(left != right for left, right in zip(roles, roles[1:]))
+    assert "Supervisor: check package.json" in transcript[1].content
 
 
 def test_supervisor_drops_force_repair_commands(monkeypatch):

@@ -71,6 +71,29 @@ def documentation(state: SheFixState) -> SheFixState:
     return {"docs": result, "diagnosis": f"Verified documentation: {result}", "trace": state.get("trace", []) + ["documentation-agent"]}
 
 
+def _model_history(messages: list[BaseMessage]) -> list[BaseMessage]:
+    """Collapse adjacent same-role graph messages before sending them to chat APIs.
+
+    Each SheFix turn stores a diagnosis and a supervisor answer, so persisted
+    LangGraph history naturally contains adjacent assistant messages. Some
+    OpenAI-compatible providers reject that sequence as a malformed transcript.
+    """
+    normalized: list[BaseMessage] = []
+    for message in messages[-12:]:
+        if isinstance(message, HumanMessage):
+            current: BaseMessage = HumanMessage(content=str(message.content))
+        elif isinstance(message, AIMessage) and not getattr(message, "tool_calls", []):
+            current = AIMessage(content=str(message.content))
+        else:
+            continue
+        if normalized and type(normalized[-1]) is type(current):
+            prior = normalized.pop()
+            normalized.append(type(current)(content=f"{prior.content}\n\n{current.content}"))
+        else:
+            normalized.append(current)
+    return normalized[-6:]
+
+
 def supervise(state: SheFixState) -> SheFixState:
     prompt = SystemMessage(content=("You are SheFix.ai's supervisor and safety reviewer. Turn the specialist result into a "
         "clear answer for a complete beginner. Keep steps to at most 3, prefer inspection before changes, do not invent "
@@ -78,7 +101,7 @@ def supervise(state: SheFixState) -> SheFixState:
         "or broad automatic repairs. For an npm missing-script error, first recommend `npm run` to list scripts and "
         "check package.json; do not recommend installing or auditing packages. Return JSON: "
         "summary, answer, steps[{title,explanation,command,risky}]. Keep all commands short and non-destructive."))
-    history = state.get("messages", [])[-6:]
+    history = _model_history(state.get("messages", []))
     response = _model().invoke([prompt, *history, HumanMessage(content=f"Specialist result: {state.get('diagnosis','')}\nDocs: {state.get('docs','')}")])
     import json
     raw = str(response.content)
