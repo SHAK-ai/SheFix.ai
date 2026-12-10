@@ -1,0 +1,4 @@
+npm error code ETIMEDOUT
+npm error syscall connect
+npm error errno ETIMEDOUT
+npm error network request to https://registry.npmjs.org/lodash failed, reason: connect ETIMEDOUT

@@ -1,0 +1,5 @@
+npm error code ENOENT
+npm error syscall open
+npm error path C:\Users\dev\workspace\package.json
+npm error errno -4058
+npm error enoent ENOENT: no such file or directory, open 'C:\Users\dev\workspace\package.json'

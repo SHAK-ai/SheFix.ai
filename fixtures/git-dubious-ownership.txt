@@ -1,0 +1,6 @@
+fatal: detected dubious ownership in repository at 'C:/projects/demo'
+'C:/projects/demo' is owned by:
+	BUILTIN/Administrators (S-1-5-32-544)
+To add an exception for this directory, call:
+
+	git config --global --add safe.directory C:/projects/demo

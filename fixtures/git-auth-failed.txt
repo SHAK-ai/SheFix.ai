@@ -1,0 +1,2 @@
+remote: Support for password authentication was removed on August 13, 2021.
+fatal: Authentication failed for 'https://github.com/example/private-repo.git/'

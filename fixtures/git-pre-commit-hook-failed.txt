@@ -1,0 +1,5 @@
+husky - pre-commit script failed (code 1)
+> lint-staged
+✖ eslint --fix:
+  src/index.ts:12:5 error Unexpected console statement no-console
+error: failed to run .git/hooks/pre-commit

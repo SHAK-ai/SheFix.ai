@@ -1,34 +1,51 @@
-# Fixora by SHAK
+# SheFix.ai by SHAK
 
-**Understand. Fix. Learn.**
+SheFix.ai is a native VS Code terminal companion. When a command fails, the right-side SheFix.ai view opens, shows the error summary, starts SHAK's Tavus Pal, and displays up to three precise beginner-friendly fixes.
 
-Fixora detects failed integrated-terminal commands and presents a step-by-step fix guide in a native right-side panel (Secondary Side Bar). Run a command, let it fail, and Fixora reveals the guide automatically.
+- Repository: [SHAK-ai/SheFix.ai](https://github.com/SHAK-ai/SheFix.ai)
+- Live React frontend and Vercel supervisor: [shefix-ai.vercel.app](https://shefix-ai.vercel.app)
+- Extension Marketplace publisher: SHAK (package as VSIX for current local testing)
 
-## Scope
+## Product flow
 
-Fixora focuses on terminal command errors:
+`Terminal error → SheFix.ai opens → error summary → SHAK Pal speaks in Roman Urdu + English → three simple fix steps`
 
-- Git and GitHub, including GH013 push-protection secret detection, merge conflicts, SSH/HTTPS auth, detached HEAD, and hooks
-- npm, pnpm, yarn, pip, Python virtual environments, Node.js, TypeScript, Docker, ports, permissions, PATH, and environment variables
+The panel intentionally does not show the previous long documentation sections, captions, transcripts, flowcharts, source lists, or technical metadata. The **Let me fix it** button interrupts the Pal and ends the Tavus room through the backend.
 
-Fixora is not a code generator or linter. It never auto-runs a remediation. Every Run button sends a validated command through an explicit confirmation dialog; risky commands are visibly flagged. Copy remains available for commands that Fixora cannot safely validate.
+## Native extension
 
-## How it works
+- Extension identity is `SHAK.shefix-ai`.
+- Marketplace branding is **SheFix.ai by SHAK**.
+- The view is contributed through VS Code's official `secondarySidebar` container.
+- Failed terminal commands are captured through shell integration and displayed automatically.
+- Successful commands are ignored, duplicate events are suppressed, and output is redacted before display or network access.
+- Commands remain copyable and any Run action requires explicit confirmation and validation.
 
-1. **Native terminal capture** uses `onDidStartTerminalShellExecution`, `onDidEndTerminalShellExecution`, and `execution.read()`. ANSI/OSC control sequences are removed, output is capped, successful and unknown-exit executions are ignored, and duplicate end events/signatures are suppressed.
-2. **Layer 1 deterministic rules** provide 34 curated offline solutions for common Git/GitHub, package-manager, Python, Node, TypeScript, Docker, and configuration failures.
-3. **Layer 2 schema-validated LLM fallback** is optional and only runs for unmatched errors after user opt-in and API-key configuration.
-4. **Safe remediation** validates executable names, flags, and shell syntax before offering Run. Destructive commands are flagged and require confirmation; arbitrary generated shell is never executed automatically.
-5. **Privacy** redacts API keys, tokens, credentials, private keys, emails, home paths, `.env` values, and high-entropy secrets before webview display or any network request. API keys are stored only in VS Code SecretStorage.
-6. **Native panel UI** is registered in `viewsContainers.secondarySidebar` as `fixora.guideView`, uses the Fixora SVG icon, follows VS Code theme variables, and bundles Mermaid locally without a CDN.
+## Tavus setup
 
-## Native layout and shell requirements
+The default Pal ID is `p6840003177e`. Tavus secrets are never placed in the extension. Deploy the Vercel routes in `api/` and follow the repository's `BACKEND_SETUP.md`, then set VS Code setting `shefix.backendUrl` to the deployed URL.
 
-Fixora uses the officially supported `secondarySidebar` contribution point. This places the view on the right in current VS Code versions while leaving Explorer, Source Control, Copilot, and Codex views intact. VS Code controls the exact column layout; users can move or reset the Secondary Side Bar through normal view-layout controls.
+Tavus's documented backend flow creates a conversation with the Pal and returns a `conversation_url`. The extension joins that URL through the Daily SDK inside the SheFix.ai view, with the call UI handling microphone, camera, reconnect, and two-way audio/video. The backend keeps the API key private and ends rooms during normal cleanup.
 
-Automatic detection requires VS Code terminal shell integration. Keep `terminal.integrated.shellIntegration.enabled` enabled. PowerShell, CMD, Git Bash, and compatible shells are supported when VS Code can inject shell integration. If integration is unavailable, deterministic rules and **Analyze Last Command** remain available, but automatic command-boundary observation is not possible.
+## Settings
 
-## Setup, build, test, and package
+- `shefix.backendUrl`: deployed SheFix.ai Vercel backend URL.
+- `shefix.tavus.enabled`: automatically start SHAK Pal on analyzed errors.
+- `shefix.tavus.palId`: Tavus Pal ID; defaults to `p6840003177e`.
+- `shefix.autoDetect`: automatic terminal error analysis.
+- `shefix.autoReveal`: reveal the SheFix.ai panel on failure.
+- `shefix.maxOutputChars`: captured terminal output limit.
+
+## Author
+
+SHAK is Syed Hashir Ali Kazmi, a Python developer and aspiring AI engineer from Pakistan focused on Python, AI engineering, LLM applications, LangChain, LangGraph, and multi-agent systems.
+
+- [LinkedIn](https://www.linkedin.com/in/shak-ai/)
+- [GitHub](https://github.com/SHAK-ai)
+
+The panel includes SHAK's public GitHub avatar and these author links in its lowest section.
+
+## Build and test
 
 ```bash
 npm install
@@ -40,39 +57,18 @@ npm run test:e2e
 npm run package
 ```
 
-## Configuration
-
-- `fixora.autoDetect` (`boolean`, default `true`): enable automatic failed-command analysis.
-- `fixora.autoReveal` (`boolean`, default `true`): reveal and focus Fixora when a failure is detected.
-- `fixora.autoOpen` (`boolean`, default `true`): legacy alias used when `autoReveal` has not been explicitly configured.
-- `fixora.offlineRulesOnly` (`boolean`, default `false`): use only deterministic rules and never call an LLM.
-- `fixora.maxOutputChars` (`number`, default `8000`): maximum captured output tail.
-- `fixora.llm.provider` (`"openai" | "anthropic"`, default `"openai"`): optional fallback provider.
-- `fixora.llm.model` (`string`, default `"gpt-4o-mini"`): optional fallback model.
-- `fixora.llm.baseUrl` (`string`, default `"https://api.openai.com/v1"`): OpenAI-compatible or Anthropic endpoint.
-- `fixora.llm.analysisTimeoutMs` (`number`, default `20000`): optional fallback timeout.
-- `fixora.privacy.sendRedactedContext` (`boolean`, default `true`): allow optional LLM fallback to send locally redacted context.
-
-The first-run prompt explains the optional LLM disclosure. Deterministic troubleshooting works without an API key or Google Cloud billing. Use **Fixora: Set LLM API Key** to store a key in SecretStorage; it is never written to `settings.json` or the webview.
-
-## Commands
-
-- `Fixora: Analyze Last Command` (`fixora.analyzeLastCommand`)
-- `Fixora: Open Fix Guide Panel` (`fixora.openPanel`)
-- `Fixora: Focus on Fix Guide View` (`fixora.focusView`, `Ctrl+Alt+F` / `Cmd+Alt+F`)
-- `Fixora: Set LLM API Key` (`fixora.setApiKey`)
-- `Fixora: Clear LLM API Key` (`fixora.clearApiKey`)
-
-## Install and verify the VSIX
+Install the packaged extension with:
 
 ```bash
-code --install-extension fixora-0.2.0.vsix
+code --install-extension shefix-ai-0.4.0.vsix --force
 ```
 
-After installation, reload VS Code, click the Fixora icon, open an integrated terminal, and run:
+## Multi-agent web app
 
-```bash
-node -e "console.error('EADDRINUSE'); process.exit(1)"
-```
+The `backend/` directory contains the FastAPI + LangGraph service; `web/` contains its React/Vite client. Start locally with Python 3.11+, `pip install -r backend/requirements.txt`, `uvicorn backend.app.main:app --reload`, and `cd web; npm install; npm run dev`. Set `GROQ_API_KEY` in the backend environment. Local graph memory uses SQLite; configure a managed Postgres checkpointer before scaling to multiple serverless instances. The VS Code extension separately uses Copilot's supported Language Model API, then calls the Vercel Groq supervisor endpoint.
 
-Fixora should reveal the right-side view, show **Analyzing** immediately, and then render the deterministic port-conflict guide. A successful command such as `node -e "process.exit(0)"` must not trigger a new guide. Suggested commands can be copied or explicitly approved through their Run button.
+See [Technical Requirements](TECHNICAL_REQUIREMENTS.md), [Product Requirements](PRODUCT_REQUIREMENTS.md), [UI/UX Brief](UI_UX_BRIEF.md), [Backend Schema](BACKEND_SCHEMA.md), [High-Level Design](HIGH_LEVEL_DESIGN.md), and [Low-Level Design](LOW_LEVEL_DESIGN.md). The submission still needs a public GitHub URL and recorded walkthrough supplied by the project owner.
+
+## Security boundary
+
+Do not store Gmail or Google passwords. Use Google OAuth or a managed auth provider. Do not generate or expose OpenAI/Groq keys for users from the extension; keep provider keys server-side, apply quotas, and meter usage. The preview Tavus routes are not yet a complete public authentication, Neon quota, or Stripe billing system.

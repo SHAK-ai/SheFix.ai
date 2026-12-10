@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-test/
+out/
+.vscode-test/
+*.vsix
+.env
+
+.vercel
+web/node_modules/
+web/dist/
+web/tsconfig.tsbuildinfo
+__pycache__/
+.pytest_cache/
+*.py[cod]
+shefix-checkpoints.sqlite*

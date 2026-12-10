@@ -1,0 +1,1415 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "gh013-push-protection",
+      "title": "GitHub push blocked (GH013 / secret detected in commits)",
+      "category": "git",
+      "severity": "critical",
+      "priority": 1000,
+      "matchers": {
+        "anyOutputRegex": [
+          "GH013",
+          "Push declined due to repository rule violations",
+          "secret scanning.*push protection",
+          "gitleaks.*leaks found",
+          "secrets? found in.*commit"
+        ]
+      },
+      "whyItHappened": "GitHub Push Protection (or a secret scanner like gitleaks) detected a credential, API key, or token inside one or more commits you are trying to push. The remote rejected the push before the secret could become publicly visible in the repository.",
+      "whyItMatters": "Even if you delete a secret in a later commit, anyone who pulls the Git history can still read it. Once a secret touches a commit or push log, it must be treated as compromised and rotated immediately.",
+      "steps": [
+        {
+          "title": "Revoke and rotate the exposed secret at the provider first",
+          "explanation": "Treat the detected key or token as compromised immediately. Open your provider dashboard (GitHub, OpenAI, AWS, Stripe, etc.), revoke the exposed key, and generate a fresh replacement before touching Git.",
+          "risky": false
+        },
+        {
+          "title": "Move the secret out of code into environment variables",
+          "explanation": "Replace the hardcoded value in source code with an environment variable read (e.g., process.env or os.environ), put the new key in .env, ignore .env in .gitignore, and document the variable name in .env.example.",
+          "command": "echo \".env\" >> .gitignore",
+          "risky": false
+        },
+        {
+          "title": "Remove the secret from Git history (amend unpushed commit OR rewrite older commits)",
+          "explanation": "If the secret is ONLY in your latest unpushed commit, stage the cleaned file and amend that commit (or soft-reset it). If it is buried in older commits or already pushed history, rewrite history with git filter-repo (preferred) or BFG Repo-Cleaner.",
+          "command": "git add -A && git commit --amend --no-edit",
+          "risky": true,
+          "riskWarning": "Rewriting history with git filter-repo or force-pushing rewrites commit SHAs and disrupts collaborators who already pulled those commits.",
+          "saferAlternative": "If the secret is only in the last unpushed commit, run: git reset --soft HEAD~1, clean the file, and create a new commit."
+        },
+        {
+          "title": "Re-run the push",
+          "explanation": "Once the secret is completely absent from all commits in the branch being pushed, push again.",
+          "command": "git push",
+          "risky": false
+        },
+        {
+          "title": "Optional: install a local pre-commit secret scanner",
+          "explanation": "Install gitleaks or pre-commit hooks so future accidental secrets are caught locally before they even enter a commit.",
+          "command": "gitleaks protect --staged --verbose",
+          "risky": false
+        }
+      ],
+      "flowchartMermaid": "flowchart TD\n  A[\"Secret detected by GH013 or gitleaks\"] --> B[\"1. Revoke/rotate key at provider\"]\n  B --> C[\"2. Move to .env + .gitignore + .env.example\"]\n  C --> D{\"Is it pushed?\"}\n  D -->|No| E{\"Is it in older commits?\"}\n  E -->|No, only latest commit| F[\"git add -A && git commit --amend --no-edit\"]\n  E -->|Yes, multiple local commits| G[\"git filter-repo --invert-paths or replace-text\"]\n  D -->|Yes, already on remote| G\n  F --> H[\"4. Re-run git push\"]\n  G --> I[\"Force push cleaned branch + notify team\"]\n  I --> H\n  H --> J[\"5. Optional: enable gitleaks pre-commit\"]",
+      "verifyCommand": "git log -p -n 5 && git push --dry-run",
+      "sources": [
+        {
+          "label": "GitHub Docs: Working with push protection",
+          "url": "https://docs.github.com/en/code-security/secret-scanning/pushing-a-branch-blocked-by-push-protection"
+        },
+        {
+          "label": "GitHub Docs: Removing sensitive data from a repository",
+          "url": "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository"
+        },
+        {
+          "label": "git-filter-repo Official Documentation",
+          "url": "https://github.com/newren/git-filter-repo"
+        }
+      ],
+      "learnMore": "Git stores full snapshots in every commit, so deleting a line in a new commit leaves the secret intact in parent commits. Push protection stops the leak at the boundary, giving you a chance to rotate and scrub history."
+    },
+    {
+      "id": "git-pre-commit-hook-failed",
+      "title": "Git pre-commit hook failed and aborted the commit",
+      "category": "git",
+      "severity": "medium",
+      "priority": 900,
+      "matchers": {
+        "anyOutputRegex": [
+          "pre-commit.*hook.*failed",
+          "husky - pre-commit script failed",
+          "\\.git/hooks/pre-commit",
+          "pre-commit.*?Failed"
+        ]
+      },
+      "whyItHappened": "A local pre-commit hook (such as Husky, lint-staged, or Python pre-commit) ran checks on your staged files and returned a non-zero exit code because of formatting, lint, type, or test failures.",
+      "whyItMatters": "Hooks prevent broken formatting, failing checks, or policy violations from entering the repository history and failing CI later.",
+      "steps": [
+        {
+          "title": "Inspect which hook check failed in the terminal output",
+          "explanation": "Scroll slightly up in the hook output to identify whether a linter, formatter, typechecker, or test failed and which file triggered it.",
+          "command": "git status --short",
+          "risky": false
+        },
+        {
+          "title": "Run the hook or fixer locally and re-stage changes",
+          "explanation": "Fix the reported issue or run your project formatter/linter, then stage the updated files again.",
+          "command": "git add -u",
+          "risky": false
+        },
+        {
+          "title": "Retry the commit without skipping hooks",
+          "explanation": "Re-run git commit so all pre-commit checks pass cleanly.",
+          "command": "git commit",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git log -1 --stat",
+      "sources": [
+        {
+          "label": "Git Docs: Customizing Git - Git Hooks",
+          "url": "https://git-scm.com/book/en/v2/Customizing-Git-Git-Hooks"
+        }
+      ],
+      "learnMore": "Avoid reaching for --no-verify unless an emergency requires it; fixing the root check keeps CI green and matches team conventions."
+    },
+    {
+      "id": "git-not-a-repository",
+      "title": "Current directory is not a Git repository",
+      "category": "git",
+      "severity": "medium",
+      "priority": 890,
+      "matchers": {
+        "anyOutputRegex": [
+          "fatal: not a git repository",
+          "not a git repository \\(or any of the parent directories\\)"
+        ]
+      },
+      "whyItHappened": "You ran a Git command in a folder that has no .git directory in itself or any parent folder. This usually means you are in the parent workspace folder instead of the project subfolder, or Git was never initialized.",
+      "whyItMatters": "Git cannot track history, remotes, or branches until you run inside an initialized repository root or subfolder.",
+      "steps": [
+        {
+          "title": "Check your current working directory and subdirectories",
+          "explanation": "Confirm whether the repository lives inside a child folder you forgot to cd into.",
+          "command": "git rev-parse --show-toplevel",
+          "risky": false
+        },
+        {
+          "title": "Change into the repo folder or initialize a new repository",
+          "explanation": "If you are starting a brand-new project in the current folder, initialize Git; otherwise cd into the cloned project folder.",
+          "command": "git init",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git status",
+      "sources": [
+        {
+          "label": "Git Reference: git-init",
+          "url": "https://git-scm.com/docs/git-init"
+        }
+      ],
+      "learnMore": "Git walks upward from your current directory looking for a .git folder; running git commands one level above a cloned repo is one of the most common directory mismatches."
+    },
+    {
+      "id": "git-failed-to-push-some-refs",
+      "title": "Git push rejected (remote has newer commits / non-fast-forward)",
+      "category": "git",
+      "severity": "medium",
+      "priority": 880,
+      "matchers": {
+        "anyOutputRegex": [
+          "failed to push some refs to",
+          "Updates were rejected because the remote contains work that you do",
+          "non-fast-forward"
+        ]
+      },
+      "whyItHappened": "The remote branch contains commits that your local branch does not have yet (for example, a teammate pushed or you edited a file on GitHub). Git refuses a normal push to avoid overwriting those remote commits.",
+      "whyItMatters": "Forcing a push blindly deletes remote commits and causes lost work for collaborators.",
+      "steps": [
+        {
+          "title": "Fetch the latest remote commits",
+          "explanation": "Download remote changes without modifying your working tree yet.",
+          "command": "git fetch origin",
+          "risky": false
+        },
+        {
+          "title": "Integrate remote commits via pull with rebase or merge",
+          "explanation": "Replay your local commits on top of the updated remote branch (or merge if your team prefers merge commits).",
+          "command": "git pull --rebase",
+          "risky": false
+        },
+        {
+          "title": "Push your updated branch",
+          "explanation": "After resolving any conflicts if prompted, push your branch to the remote.",
+          "command": "git push",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git status -sb",
+      "sources": [
+        {
+          "label": "Git Reference: git-push",
+          "url": "https://git-scm.com/docs/git-push"
+        },
+        {
+          "label": "Git Reference: git-pull",
+          "url": "https://git-scm.com/docs/git-pull"
+        }
+      ],
+      "learnMore": "A fast-forward push only succeeds when the remote tip is a direct ancestor of your local branch. Pulling with --rebase keeps linear history without extra merge commits."
+    },
+    {
+      "id": "git-merge-conflict",
+      "title": "Git merge or rebase stopped due to file conflicts",
+      "category": "git",
+      "severity": "high",
+      "priority": 875,
+      "matchers": {
+        "anyOutputRegex": [
+          "CONFLICT \\((content|add/add|modify/delete|rename)\\):",
+          "Automatic merge failed; fix conflicts",
+          "could not apply .*\\.\\.\\."
+        ]
+      },
+      "whyItHappened": "Two branches modified the same lines (or deleted/modified the same file) independently, so Git cannot decide automatically which version to keep.",
+      "whyItMatters": "Leaving conflict markers (<<<<<<<, =======, >>>>>>>) in source files breaks syntax and builds, and Git blocks further commits until conflicts are marked resolved.",
+      "steps": [
+        {
+          "title": "List all conflicted files",
+          "explanation": "See which files currently have unmerged conflict markers.",
+          "command": "git status --short",
+          "risky": false
+        },
+        {
+          "title": "Edit each conflicted file to keep the intended code",
+          "explanation": "Open each file in VS Code, use the Merge Editor or Accept Current/Incoming/Both actions, and remove all conflict marker lines.",
+          "risky": false
+        },
+        {
+          "title": "Stage the resolved files",
+          "explanation": "Mark the files as resolved in the Git index.",
+          "command": "git add .",
+          "risky": false
+        },
+        {
+          "title": "Complete the merge or rebase (or abort if needed)",
+          "explanation": "Finalize the merge commit (or run git rebase --continue if you were rebasing).",
+          "command": "git commit --no-edit",
+          "risky": false
+        }
+      ],
+      "flowchartMermaid": "flowchart TD\n  A[\"Merge or Rebase Conflict\"] --> B[\"Run git status to list conflicted files\"]\n  B --> C[\"Resolve markers in editor\"]\n  C --> D[\"Stage resolved files: git add .\"]\n  D --> E{\"Are you in merge or rebase?\"}\n  E -->|Merge| F[\"git commit --no-edit\"]\n  E -->|Rebase| G[\"git rebase --continue\"]",
+      "verifyCommand": "git diff --check && git status",
+      "sources": [
+        {
+          "label": "Git Docs: Basic Merging and Conflicts",
+          "url": "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging"
+        }
+      ],
+      "learnMore": "Running git diff --check detects leftover conflict markers or trailing whitespace issues before you commit."
+    },
+    {
+      "id": "git-ssh-permission-denied",
+      "title": "SSH authentication to Git remote failed (Permission denied publickey)",
+      "category": "git",
+      "severity": "high",
+      "priority": 870,
+      "matchers": {
+        "anyOutputRegex": [
+          "Permission denied \\(publickey\\)",
+          "Could not read from remote repository"
+        ]
+      },
+      "whyItHappened": "Your Git remote uses an SSH URL (git@github.com:...), but the SSH agent has no matching private key loaded, or your public key is not registered on your Git hosting account.",
+      "whyItMatters": "Without a valid SSH key pair accepted by the server, you cannot clone, fetch, or push over SSH.",
+      "steps": [
+        {
+          "title": "Check which SSH keys exist locally",
+          "explanation": "List keys in your ~/.ssh directory to see if an Ed25519 or RSA key already exists.",
+          "command": "ssh-add -l",
+          "risky": false
+        },
+        {
+          "title": "Generate a new Ed25519 SSH key if none is loaded",
+          "explanation": "Create a new SSH key pair if you do not already have one, or add your existing private key to the SSH agent.",
+          "command": "ssh-keygen -t ed25519 -C \"your_email@example.com\"",
+          "risky": false
+        },
+        {
+          "title": "Add the key to ssh-agent and upload the .pub key to GitHub",
+          "explanation": "Start the agent/add the private key, then copy your public key (.pub) into GitHub Settings -> SSH and GPG keys.",
+          "command": "ssh-add ~/.ssh/id_ed25519",
+          "risky": false
+        },
+        {
+          "title": "Test the SSH connection to the remote host",
+          "explanation": "Verify the handshake succeeds with your username.",
+          "command": "ssh -T git@github.com",
+          "risky": false
+        }
+      ],
+      "flowchartMermaid": "flowchart TD\n  A[\"Permission denied publickey\"] --> B[\"Check loaded keys: ssh-add -l\"]\n  B --> C{\"Key exists in ~/.ssh?\"}\n  C -->|No| D[\"ssh-keygen -t ed25519\"]\n  C -->|Yes| E[\"ssh-add ~/.ssh/id_ed25519\"]\n  D --> E\n  E --> F[\"Add .pub key to Git host account\"]\n  F --> G[\"Test: ssh -T git@github.com\"]",
+      "verifyCommand": "ssh -T git@github.com",
+      "sources": [
+        {
+          "label": "GitHub Docs: Generating a new SSH key",
+          "url": "https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent"
+        },
+        {
+          "label": "GitHub Docs: Error Permission denied (publickey)",
+          "url": "https://docs.github.com/en/authentication/troubleshooting-ssh/error-permission-denied-publickey"
+        }
+      ],
+      "learnMore": "Always keep your private key (without .pub) local and secret; only the .pub file is shared with GitHub or GitLab."
+    },
+    {
+      "id": "git-auth-failed",
+      "title": "HTTPS Git authentication failed or token expired",
+      "category": "git",
+      "severity": "high",
+      "priority": 865,
+      "matchers": {
+        "anyOutputRegex": [
+          "Authentication failed for",
+          "Support for password authentication was removed",
+          "Invalid username or (password|token)",
+          "remote: HTTP Basic: Access denied"
+        ]
+      },
+      "whyItHappened": "The remote rejected your HTTPS credentials because the Personal Access Token (PAT) expired, lacks repo scope, or an account password was used where a token is required.",
+      "whyItMatters": "Stale credentials cached in your OS credential helper will keep blocking every push and pull until refreshed.",
+      "steps": [
+        {
+          "title": "Check your configured remote URL and credential helper",
+          "explanation": "Confirm whether the remote uses HTTPS and which credential manager is configured.",
+          "command": "git remote -v",
+          "risky": false
+        },
+        {
+          "title": "Sign in via GitHub CLI or refresh your Personal Access Token",
+          "explanation": "Use gh auth login (recommended) or create a scoped PAT in your Git host settings and enter it when Git prompts.",
+          "command": "gh auth login",
+          "risky": false
+        },
+        {
+          "title": "Verify stored credentials work on a read command",
+          "explanation": "Test connectivity against the remote without making changes.",
+          "command": "git ls-remote --heads origin",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git ls-remote --heads origin",
+      "sources": [
+        {
+          "label": "GitHub Docs: Creating a personal access token",
+          "url": "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens"
+        }
+      ],
+      "learnMore": "GitHub deprecated account passwords for Git over HTTPS in 2021; modern flows use Git Credential Manager, gh auth, or SSH keys."
+    },
+    {
+      "id": "git-detached-head",
+      "title": "Repository is in detached HEAD state",
+      "category": "git",
+      "severity": "medium",
+      "priority": 860,
+      "matchers": {
+        "anyOutputRegex": [
+          "You are in 'detached HEAD' state",
+          "HEAD detached at",
+          "HEAD is now at"
+        ]
+      },
+      "whyItHappened": "HEAD points directly to a specific commit or tag rather than a named branch. Any commits you create here are not attached to a branch and can be garbage-collected later if you switch away.",
+      "whyItMatters": "Pushing from a detached HEAD fails or creates confusion, and unreferenced commits become hard to find after checkout.",
+      "steps": [
+        {
+          "title": "Check current status and any commits made while detached",
+          "explanation": "Verify whether you just want to return to main or save new commits onto a branch.",
+          "command": "git status",
+          "risky": false
+        },
+        {
+          "title": "Create a branch at your current commit to keep work (or switch back to main)",
+          "explanation": "If you made commits you want to keep, create and switch to a new branch at the current HEAD.",
+          "command": "git switch -c fix/recovered-work",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git branch --show-current",
+      "sources": [
+        {
+          "label": "Git Reference: git-checkout (Detached HEAD)",
+          "url": "https://git-scm.com/docs/git-checkout#_detached_head"
+        }
+      ],
+      "learnMore": "Normally HEAD points to a branch reference (like refs/heads/main), which moves forward as you commit. Checking out a tag or SHA moves HEAD directly onto that commit."
+    },
+    {
+      "id": "git-no-upstream-branch",
+      "title": "Current Git branch has no upstream tracking branch",
+      "category": "git",
+      "severity": "low",
+      "priority": 855,
+      "matchers": {
+        "anyOutputRegex": [
+          "has no upstream branch",
+          "There is no tracking information for the current branch"
+        ]
+      },
+      "whyItHappened": "You created a local branch that has not yet been linked to a matching branch on origin, so git push or git pull does not know which remote branch to target.",
+      "whyItMatters": "Setting the upstream branch once lets plain git push, git pull, and git status ahead/behind counts work automatically.",
+      "steps": [
+        {
+          "title": "Confirm your current local branch name",
+          "explanation": "Verify the branch you are about to publish.",
+          "command": "git branch --show-current",
+          "risky": false
+        },
+        {
+          "title": "Push and set upstream tracking to origin",
+          "explanation": "Use -u (--set-upstream) with HEAD so Git links your current branch to the same name on origin.",
+          "command": "git push -u origin HEAD",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git status -sb",
+      "sources": [
+        {
+          "label": "Git Reference: git-push (--set-upstream)",
+          "url": "https://git-scm.com/docs/git-push#Documentation/git-push.txt---set-upstream"
+        }
+      ],
+      "learnMore": "Using HEAD in git push -u origin HEAD avoids typing long feature branch names and works reliably across shells."
+    },
+    {
+      "id": "git-local-changes-overwritten",
+      "title": "Checkout or merge blocked because local changes would be overwritten",
+      "category": "git",
+      "severity": "medium",
+      "priority": 850,
+      "matchers": {
+        "anyOutputRegex": [
+          "Your local changes to the following files would be overwritten by",
+          "Please commit your changes or stash them before you"
+        ]
+      },
+      "whyItHappened": "You have uncommitted edits in files that differ on the target branch or incoming commits, so Git stopped to avoid silently discarding your work.",
+      "whyItMatters": "Force-checking out would destroy uncommitted edits that cannot be recovered from Git history.",
+      "steps": [
+        {
+          "title": "Inspect your modified files",
+          "explanation": "Review what uncommitted edits are currently in your working tree.",
+          "command": "git status",
+          "risky": false
+        },
+        {
+          "title": "Stash your work temporarily (or commit it on the current branch)",
+          "explanation": "Save uncommitted tracked edits safely onto the Git stash stack.",
+          "command": "git stash push -m \"wip\"",
+          "risky": false
+        },
+        {
+          "title": "Switch branches or pull, then re-apply the stash",
+          "explanation": "Run your checkout or pull command, then pop your stashed edits back.",
+          "command": "git stash pop",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git status",
+      "sources": [
+        {
+          "label": "Git Reference: git-stash",
+          "url": "https://git-scm.com/docs/git-stash"
+        }
+      ],
+      "learnMore": "git stash records both your staged and unstaged changes in a temporary stack without polluting your branch commit history."
+    },
+    {
+      "id": "git-untracked-would-be-overwritten",
+      "title": "Untracked working tree files would be overwritten by checkout or merge",
+      "category": "git",
+      "severity": "medium",
+      "priority": 848,
+      "matchers": {
+        "anyOutputRegex": [
+          "The following untracked working tree files would be overwritten by",
+          "Please move or remove them before you"
+        ]
+      },
+      "whyItHappened": "Files in your folder are currently untracked locally, but the target branch or incoming pull already tracks files at those exact paths.",
+      "whyItMatters": "Git refuses to overwrite untracked files because they are not backed up in your current branch history.",
+      "steps": [
+        {
+          "title": "Review the listed untracked files",
+          "explanation": "Decide whether those untracked files contain data you need to keep or generated artifacts you can discard.",
+          "command": "git status",
+          "risky": false
+        },
+        {
+          "title": "Stash untracked files safely before switching or pulling",
+          "explanation": "Use -u with git stash so untracked files are preserved safely out of the way.",
+          "command": "git stash push -u -m \"untracked-backup\"",
+          "risky": false
+        },
+        {
+          "title": "Perform the checkout or merge and inspect stashed files if needed",
+          "explanation": "Re-run your git pull or git checkout command, then check git stash list.",
+          "command": "git stash list",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git status",
+      "sources": [
+        {
+          "label": "Git Reference: git-stash",
+          "url": "https://git-scm.com/docs/git-stash"
+        }
+      ],
+      "learnMore": "Plain git stash ignores untracked files unless you pass -u (--include-untracked)."
+    },
+    {
+      "id": "git-index-lock",
+      "title": "Git index.lock exists (another Git process running or crashed)",
+      "category": "git",
+      "severity": "medium",
+      "priority": 845,
+      "matchers": {
+        "anyOutputRegex": [
+          "Unable to create '.*index\\.lock': File exists",
+          "Another git process seems to be running in this repository"
+        ]
+      },
+      "whyItHappened": "Git uses .git/index.lock as a mutex while modifying the index. Either a GUI/IDE Git process is still running, or a previous Git command crashed before removing the lock file.",
+      "whyItMatters": "Concurrent Git writes can corrupt the staging index; removing the lock safely only makes sense once no Git process is still active.",
+      "steps": [
+        {
+          "title": "Verify no active git process is still running",
+          "explanation": "Wait a few seconds or inspect running processes to confirm a background fetch/commit is not still in progress.",
+          "command": "git status",
+          "risky": false
+        },
+        {
+          "title": "Remove the stale .git/index.lock file",
+          "explanation": "If no Git command is running, delete the stale lock file inside .git.",
+          "command": "rm -f .git/index.lock",
+          "risky": true,
+          "riskWarning": "Deleting index.lock while a real Git process is writing to the index can corrupt staged state.",
+          "saferAlternative": "Wait 10 seconds and close other Git GUIs before removing .git/index.lock."
+        }
+      ],
+      "verifyCommand": "git status",
+      "sources": [
+        {
+          "label": "Git Reference: Git Internals - Maintenance",
+          "url": "https://git-scm.com/docs/git"
+        }
+      ],
+      "learnMore": "Lock files in .git/ protect repository integrity during concurrent IDE polling and terminal commands."
+    },
+    {
+      "id": "git-dubious-ownership",
+      "title": "Git blocked operation due to dubious repository ownership",
+      "category": "git",
+      "severity": "medium",
+      "priority": 840,
+      "matchers": {
+        "anyOutputRegex": [
+          "detected dubious ownership in repository at",
+          "To add an exception for this directory, call"
+        ]
+      },
+      "whyItHappened": "The directory owner differs from the current OS user (common on Windows WSL mounts, Docker volumes, or shared drives). Git blocks reading local .git/config and hooks as a security measure.",
+      "whyItMatters": "Untrusted repository configs can execute arbitrary commands via hooks or core.fsmonitor if trusted blindly.",
+      "steps": [
+        {
+          "title": "Verify you trust the repository folder",
+          "explanation": "Confirm the path printed in the error is your own project directory and not an untrusted shared folder.",
+          "risky": false
+        },
+        {
+          "title": "Mark the directory as safe in global Git config",
+          "explanation": "Add the exact repository path reported by Git to safe.directory.",
+          "command": "git config --global --add safe.directory \"$(pwd)\"",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git status",
+      "sources": [
+        {
+          "label": "Git Reference: safe.directory configuration",
+          "url": "https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory"
+        }
+      ],
+      "learnMore": "Introduced in Git 2.35.2, safe.directory prevents privilege escalation when running Git inside folders owned by another user."
+    },
+    {
+      "id": "npm-eresolve",
+      "title": "npm failed to resolve conflicting peer dependencies (ERESOLVE)",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 830,
+      "matchers": {
+        "anyOutputRegex": [
+          "code ERESOLVE",
+          "unable to resolve dependency tree",
+          "Conflicting peer dependency:"
+        ]
+      },
+      "whyItHappened": "Two packages in your dependency tree declare incompatible peerDependency version ranges for the same shared package (commonly React, TypeScript, or ESLint plugins).",
+      "whyItMatters": "Installing mismatched peer versions can cause subtle runtime bugs or duplicate bundle instances if resolved carelessly.",
+      "steps": [
+        {
+          "title": "Read the conflicting package and peer range in the error log",
+          "explanation": "Check which package requires the older/newer peer version and whether upgrading one of the two packages aligns them cleanly.",
+          "command": "npm ls --all",
+          "risky": false
+        },
+        {
+          "title": "Update the incompatible package or align versions in package.json",
+          "explanation": "Prefer aligning the declared version ranges in package.json so the dependency tree stays valid without bypassing checks.",
+          "command": "npm update",
+          "risky": false
+        },
+        {
+          "title": "Fallback: install with --legacy-peer-deps if a library has stale peer metadata",
+          "explanation": "If the library is known to work at runtime despite strict peer metadata, pass --legacy-peer-deps.",
+          "command": "npm install --legacy-peer-deps",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "npm ls --depth=0",
+      "sources": [
+        {
+          "label": "npm Docs: npm-install",
+          "url": "https://docs.npmjs.com/cli/v10/commands/npm-install"
+        }
+      ],
+      "learnMore": "Since npm v7, peer dependencies are installed and strictly validated by default. --legacy-peer-deps restores npm v6 behavior while --force overrides conflicts even more aggressively."
+    },
+    {
+      "id": "npm-eacces",
+      "title": "npm permission error (EACCES) during install or global command",
+      "category": "package-manager",
+      "severity": "high",
+      "priority": 825,
+      "matchers": {
+        "outputRegex": ["EACCES"],
+        "anyOutputRegex": ["npm (ERR!|error)", "node_modules", "/usr/local/lib"]
+      },
+      "whyItHappened": "npm tried to write to a system-owned directory (such as /usr/local/lib/node_modules) or a locked file in node_modules without write permissions.",
+      "whyItMatters": "Using sudo with npm creates root-owned files in your cache and project, causing worse permission errors later.",
+      "steps": [
+        {
+          "title": "Close processes holding locks in node_modules (dev servers / editors)",
+          "explanation": "On Windows especially, running dev servers or watchers lock native binaries inside node_modules.",
+          "risky": false
+        },
+        {
+          "title": "Configure a user-writable npm global prefix or use nvm/fnm",
+          "explanation": "Point npm's global prefix to a folder inside your home directory instead of running npm with sudo.",
+          "command": "npm config set prefix ~/.npm-global",
+          "risky": false
+        },
+        {
+          "title": "Clean npm cache if local cache ownership is corrupted",
+          "explanation": "Verify or clean the local npm cache and re-run install.",
+          "command": "npm cache verify && npm install",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "npm config get prefix",
+      "sources": [
+        {
+          "label": "npm Docs: Resolving EACCES permissions errors",
+          "url": "https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally"
+        }
+      ],
+      "learnMore": "Node version managers (nvm, fnm, volta) install Node and global packages inside your user profile directory, eliminating global EACCES issues completely."
+    },
+    {
+      "id": "npm-enoent-package-json",
+      "title": "package.json not found in the current working directory",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 820,
+      "matchers": {
+        "anyOutputRegex": [
+          "ENOENT: no such file or directory, open '.*package\\.json'",
+          "Could not read package\\.json"
+        ]
+      },
+      "whyItHappened": "You ran npm (or pnpm/yarn) in a directory that does not contain a package.json manifest, usually because the terminal is in a parent folder.",
+      "whyItMatters": "Package managers need package.json to know your dependencies, scripts, and project root.",
+      "steps": [
+        {
+          "title": "Check your current directory contents",
+          "explanation": "Verify whether your project sits inside a subfolder.",
+          "command": "ls",
+          "risky": false
+        },
+        {
+          "title": "Change into the project folder or initialize package.json",
+          "explanation": "If this is a new Node project, initialize package.json; otherwise cd into the directory containing package.json.",
+          "command": "npm init -y",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "npm pkg get name version",
+      "sources": [
+        {
+          "label": "npm Docs: package.json",
+          "url": "https://docs.npmjs.com/cli/v10/configuring-npm/package-json"
+        }
+      ],
+      "learnMore": "Running npm install in an empty parent folder creates an unintended package-lock.json and node_modules outside your project."
+    },
+    {
+      "id": "npm-err-missing-script",
+      "title": "npm script name not defined in package.json",
+      "category": "package-manager",
+      "severity": "low",
+      "priority": 815,
+      "matchers": {
+        "anyOutputRegex": [
+          "Missing script: \"([^\"]+)\"",
+          "npm ERR! missing script:"
+        ]
+      },
+      "whyItHappened": "You ran npm run <script>, but that script key does not exist under the \"scripts\" object in package.json (for example, running npm run start when only dev is defined).",
+      "whyItMatters": "Checking available scripts avoids mistyped script names and ensures you run the project's intended build or dev workflow.",
+      "steps": [
+        {
+          "title": "List all scripts defined in package.json",
+          "explanation": "Running npm run with no arguments prints every available script in the current project.",
+          "command": "npm run",
+          "risky": false
+        },
+        {
+          "title": "Run the matching script name",
+          "explanation": "Use the exact script name shown in the list (for example, npm run dev or npm test).",
+          "command": "npm run dev",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "npm run",
+      "sources": [
+        {
+          "label": "npm Docs: npm-run-script",
+          "url": "https://docs.npmjs.com/cli/v10/commands/npm-run-script"
+        }
+      ],
+      "learnMore": "Only a few lifecycle names like start and test can run without the run keyword; custom scripts always require npm run <name>."
+    },
+    {
+      "id": "npm-err-404",
+      "title": "Package not found in npm registry (E404)",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 810,
+      "matchers": {
+        "anyOutputRegex": [
+          "code E404",
+          "404 Not Found - GET https://registry\\.npmjs\\.org/"
+        ]
+      },
+      "whyItHappened": "The requested package name or version does not exist in the configured npm registry, is misspelled, or is a private scoped package without an authenticated .npmrc token.",
+      "whyItMatters": "Typos in package names can accidentally install unrelated or malicious packages (typosquatting).",
+      "steps": [
+        {
+          "title": "Double-check the exact package spelling and registry URL",
+          "explanation": "Inspect your active npm registry and verify the package name on npmjs.com.",
+          "command": "npm config get registry",
+          "risky": false
+        },
+        {
+          "title": "Authenticate if installing a private scoped package",
+          "explanation": "For private @org/pkg packages, log in or verify your .npmrc auth token.",
+          "command": "npm whoami",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "npm ping",
+      "sources": [
+        {
+          "label": "npm Docs: Troubleshooting E404",
+          "url": "https://docs.npmjs.com/common-errors"
+        }
+      ],
+      "learnMore": "Scoped private packages return 404 instead of 401 when unauthenticated so registry servers do not leak whether private package names exist."
+    },
+    {
+      "id": "node-cannot-find-module",
+      "title": "Node.js cannot find required module",
+      "category": "runtime",
+      "severity": "medium",
+      "priority": 805,
+      "matchers": {
+        "anyOutputRegex": [
+          "Error: Cannot find module '([^']+)'",
+          "ERR_MODULE_NOT_FOUND"
+        ]
+      },
+      "whyItHappened": "Node.js tried to import or require a dependency or local file path that is not installed in node_modules, has not been built yet, or has a relative path typo.",
+      "whyItMatters": "The application cannot boot or execute tests until every imported module resolves cleanly.",
+      "steps": [
+        {
+          "title": "Install project dependencies if node_modules is missing or stale",
+          "explanation": "If the missing module is an npm package, install dependencies from the lockfile.",
+          "command": "npm install",
+          "risky": false
+        },
+        {
+          "title": "Build TypeScript/compiled output if importing from dist/ or build/",
+          "explanation": "If the missing path points to a compiled local file or workspace package, run the build step first.",
+          "command": "npm run build",
+          "risky": false
+        },
+        {
+          "title": "Check relative path casing and file extensions (ESM vs CJS)",
+          "explanation": "In ESM projects, relative imports may require explicit .js extensions and exact filename casing.",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "node -e \"console.log(require.resolve('./package.json'))\"",
+      "sources": [
+        {
+          "label": "Node.js Docs: Modules resolution",
+          "url": "https://nodejs.org/api/modules.html#all-together"
+        }
+      ],
+      "learnMore": "Module names without ./ or ../ are resolved by walking upward through node_modules directories, whereas relative paths must match exact file paths and extensions."
+    },
+    {
+      "id": "port-already-in-use",
+      "title": "Port is already in use by another process (EADDRINUSE)",
+      "category": "config",
+      "severity": "medium",
+      "priority": 800,
+      "matchers": {
+        "anyOutputRegex": [
+          "EADDRINUSE",
+          "address already in use",
+          "Only one usage of each socket address"
+        ]
+      },
+      "whyItHappened": "Another server or background process is already listening on the same TCP port (for example, an earlier dev server instance was left running).",
+      "whyItMatters": "Only one process can bind a given host/port combination at a time, so your new server exits immediately.",
+      "steps": [
+        {
+          "title": "Find which process is listening on the port",
+          "explanation": "Inspect active listening sockets to identify the PID holding the port (replace 3000 with your port).",
+          "command": "npx kill-port 3000",
+          "risky": false
+        },
+        {
+          "title": "Alternative: run on a different port via environment variable",
+          "explanation": "If you want to keep the existing service running, start your app on an unused port.",
+          "command": "PORT=3001 npm run dev",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "node -e \"const net=require('net');const s=net.createServer().listen(3000,()=>{console.log('Port free');s.close()});\"",
+      "sources": [
+        {
+          "label": "Node.js Docs: net.Server listen errors",
+          "url": "https://nodejs.org/api/errors.html#common-system-errors"
+        }
+      ],
+      "learnMore": "When a dev server stops uncleanly or runs in a hidden terminal tab, its socket remains bound until that PID exits."
+    },
+    {
+      "id": "shell-command-not-found",
+      "title": "Executable or command not found in PATH",
+      "category": "config",
+      "severity": "medium",
+      "priority": 790,
+      "matchers": {
+        "anyOutputRegex": [
+          "command not found",
+          "is not recognized as an internal or external command",
+          "The term '([^']+)' is not recognized",
+          "CommandNotFoundException",
+          "ObjectNotFound:.*String",
+          "No such file or directory.*not found"
+        ]
+      },
+      "whyItHappened": "The shell could not locate the program you typed because it is not installed, its bin folder is not on your PATH environment variable, or the command name was misspelled.",
+      "whyItMatters": "Build tools and language runtimes fail whenever required CLIs are missing from the active shell session PATH.",
+      "steps": [
+        {
+          "title": "Verify spelling and check if the binary exists anywhere on PATH",
+          "explanation": "Check whether the CLI is installed in a local virtual environment, node_modules/.bin, or user bin folder.",
+          "command": "which node || where.exe node",
+          "risky": false
+        },
+        {
+          "title": "Use npx / python -m for project-local tools or activate your environment",
+          "explanation": "Project-local CLIs live in ./node_modules/.bin or .venv/bin and are not on global PATH unless invoked via npx or after activating the venv.",
+          "command": "npx --help",
+          "risky": false
+        },
+        {
+          "title": "Restart the terminal after installing a new global CLI",
+          "explanation": "Installers that update PATH only take effect in newly opened terminal sessions.",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "echo \"$PATH\"",
+      "sources": [
+        {
+          "label": "VS Code Docs: Integrated Terminal Shell Integration & PATH",
+          "url": "https://code.visualstudio.com/docs/terminal/basics"
+        }
+      ],
+      "learnMore": "Your shell reads PATH once at startup; installing a tool in another window will not update an already-open terminal until you reload your profile or open a new terminal."
+    },
+    {
+      "id": "python-module-not-found",
+      "title": "Python ModuleNotFoundError (package missing or wrong interpreter)",
+      "category": "runtime",
+      "severity": "medium",
+      "priority": 785,
+      "matchers": {
+        "anyOutputRegex": [
+          "ModuleNotFoundError: No module named '([^']+)'",
+          "ImportError: No module named"
+        ]
+      },
+      "whyItHappened": "The Python interpreter running your script cannot find the imported package—either it is not installed, or it was installed in a different virtual environment or Python version.",
+      "whyItMatters": "Installing into global Python while running inside a venv (or vice versa) causes recurring import failures across terminals and editors.",
+      "steps": [
+        {
+          "title": "Check which Python interpreter is active",
+          "explanation": "Verify whether python points to your project .venv or a system Python binary.",
+          "command": "python -c \"import sys; print(sys.executable)\"",
+          "risky": false
+        },
+        {
+          "title": "Activate your virtual environment (if using one)",
+          "explanation": "Ensure the terminal prompt is inside your project's virtual environment before installing or running.",
+          "command": "python -m venv .venv",
+          "risky": false
+        },
+        {
+          "title": "Install the missing package using python -m pip",
+          "explanation": "Using python -m pip guarantees pip installs into the exact same Python interpreter you run.",
+          "command": "python -m pip install -r requirements.txt",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "python -m pip list",
+      "sources": [
+        {
+          "label": "Python Docs: Virtual Environments and Packages",
+          "url": "https://docs.python.org/3/tutorial/venv.html"
+        }
+      ],
+      "learnMore": "Always prefer python -m pip over bare pip so your installer and runtime interpreter can never silently diverge."
+    },
+    {
+      "id": "pip-externally-managed-environment",
+      "title": "pip blocked by externally-managed-environment (PEP 668)",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 780,
+      "matchers": {
+        "anyOutputRegex": [
+          "externally-managed-environment",
+          "This environment is externally managed"
+        ]
+      },
+      "whyItHappened": "Your OS package manager (Debian, Ubuntu, macOS Homebrew, etc.) marks the system Python as externally managed (PEP 668) to stop pip from breaking OS-level Python tools.",
+      "whyItMatters": "Overriding this with --break-system-packages can corrupt system utilities that depend on OS-packaged Python libraries.",
+      "steps": [
+        {
+          "title": "Create an isolated project virtual environment",
+          "explanation": "Create a local .venv inside your project directory.",
+          "command": "python3 -m venv .venv",
+          "risky": false
+        },
+        {
+          "title": "Activate the virtual environment",
+          "explanation": "On Linux/macOS run source .venv/bin/activate; on Windows PowerShell run .venv\\Scripts\\Activate.ps1.",
+          "command": "source .venv/bin/activate",
+          "risky": false
+        },
+        {
+          "title": "Install your packages inside the virtual environment",
+          "explanation": "Run pip install inside the activated venv (or use pipx for global CLI tools).",
+          "command": "python -m pip install -r requirements.txt",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "which python3 && python3 -m pip --version",
+      "sources": [
+        {
+          "label": "Python Packaging Guide: Externally Managed Environments (PEP 668)",
+          "url": "https://packaging.python.org/en/latest/specifications/externally-managed-environments/"
+        }
+      ],
+      "learnMore": "Use venv for project libraries and pipx for standalone Python CLI apps so OS Python stays untouched."
+    },
+    {
+      "id": "python-venv-issues",
+      "title": "Python virtual environment creation or activation failed",
+      "category": "config",
+      "severity": "medium",
+      "priority": 775,
+      "matchers": {
+        "anyOutputRegex": [
+          "ensurepip is not\\s+available",
+          "No module named venv",
+          "Unable to create virtual environment",
+          "running scripts is disabled on this system"
+        ]
+      },
+      "whyItHappened": "Either the OS Python installation lacks the python3-venv/ensurepip package, or Windows PowerShell ExecutionPolicy blocked Activate.ps1.",
+      "whyItMatters": "Without a working virtual environment, dependencies leak globally or fail PEP 668 checks.",
+      "steps": [
+        {
+          "title": "On Debian/Ubuntu, install the matching python3-venv OS package",
+          "explanation": "System Python on Linux splits venv into a separate apt package.",
+          "command": "sudo apt update && sudo apt install -y python3-venv",
+          "risky": false
+        },
+        {
+          "title": "On Windows PowerShell, allow local scripts for CurrentUser if Activate.ps1 is blocked",
+          "explanation": "If Windows reports 'running scripts is disabled', set RemoteSigned for CurrentUser or invoke .venv\\Scripts\\python.exe directly.",
+          "command": "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned",
+          "risky": false
+        },
+        {
+          "title": "Recreate the virtual environment cleanly",
+          "explanation": "Create a fresh .venv and verify pip works inside it.",
+          "command": "python -m venv .venv",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "python -m venv --help",
+      "sources": [
+        {
+          "label": "Python Docs: venv — Creation of virtual environments",
+          "url": "https://docs.python.org/3/library/venv.html"
+        }
+      ],
+      "learnMore": "You do not strictly have to activate a venv to use it: invoking .venv/bin/python or .venv\\Scripts\\python.exe directly uses the environment without touching shell policy."
+    },
+    {
+      "id": "pip-no-matching-distribution",
+      "title": "pip could not find a matching package version or distribution",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 770,
+      "matchers": {
+        "anyOutputRegex": [
+          "No matching distribution found for",
+          "Could not find a version that satisfies the requirement"
+        ]
+      },
+      "whyItHappened": "The package name is misspelled, no wheel/source exists for your current Python version or OS architecture, or the requirement pin is incompatible with PyPI releases.",
+      "whyItMatters": "Installing older or mismatched Python versions is often the hidden reason a package appears missing from PyPI.",
+      "steps": [
+        {
+          "title": "Check your Python version and platform",
+          "explanation": "Many ML and binary packages only publish wheels for specific Python minor versions (e.g., 3.10–3.12).",
+          "command": "python --version",
+          "risky": false
+        },
+        {
+          "title": "Upgrade pip and verify exact package name",
+          "explanation": "Older pip versions fail to negotiate newer manylinux/wheel tags.",
+          "command": "python -m pip install --upgrade pip",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "python -m pip index versions pip",
+      "sources": [
+        {
+          "label": "pip Docs: User Guide",
+          "url": "https://pip.pypa.io/en/stable/user_guide/"
+        }
+      ],
+      "learnMore": "Some packages have a different import name than their PyPI distribution name (e.g., import cv2 is installed via opencv-python, import PIL via pillow)."
+    },
+    {
+      "id": "pnpm-outdated-lockfile",
+      "title": "pnpm install aborted due to outdated pnpm-lock.yaml",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 765,
+      "matchers": {
+        "anyOutputRegex": [
+          "ERR_PNPM_OUTDATED_LOCKFILE",
+          "Cannot install with \"frozen-lockfile\" because pnpm-lock\\.yaml is not up to date"
+        ]
+      },
+      "whyItHappened": "Dependencies in package.json changed without updating pnpm-lock.yaml, and pnpm ran with --frozen-lockfile (the default in CI).",
+      "whyItMatters": "Frozen lockfiles protect CI from unexpected dependency drift; updating the lockfile locally keeps builds reproducible.",
+      "steps": [
+        {
+          "title": "Update pnpm-lock.yaml locally",
+          "explanation": "Run pnpm install without --frozen-lockfile so pnpm updates the lockfile to match package.json.",
+          "command": "pnpm install --no-frozen-lockfile",
+          "risky": false
+        },
+        {
+          "title": "Review and commit the updated pnpm-lock.yaml",
+          "explanation": "Verify the lockfile diff is expected and stage it alongside package.json.",
+          "command": "git status pnpm-lock.yaml",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "pnpm install --frozen-lockfile",
+      "sources": [
+        {
+          "label": "pnpm Docs: pnpm install",
+          "url": "https://pnpm.io/cli/install"
+        }
+      ],
+      "learnMore": "pnpm automatically enables --frozen-lockfile when the CI=true environment variable is set."
+    },
+    {
+      "id": "yarn-lockfile-modified",
+      "title": "Yarn immutable install failed because yarn.lock needs updating",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 760,
+      "matchers": {
+        "anyOutputRegex": [
+          "YN0028: The lockfile would have been modified by this install",
+          "Your lockfile needs to be updated"
+        ]
+      },
+      "whyItHappened": "package.json and yarn.lock are out of sync while Yarn is running in immutable/frozen-lockfile mode.",
+      "whyItMatters": "Keeping yarn.lock synchronized guarantees identical dependency resolution across developer machines and CI.",
+      "steps": [
+        {
+          "title": "Run yarn install locally without immutable mode",
+          "explanation": "Regenerate yarn.lock from your updated package.json.",
+          "command": "yarn install",
+          "risky": false
+        },
+        {
+          "title": "Verify immutable install passes afterward",
+          "explanation": "Confirm CI-mode installation succeeds with the updated lockfile.",
+          "command": "yarn install --immutable",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "yarn --version",
+      "sources": [
+        {
+          "label": "Yarn Docs: yarn install",
+          "url": "https://yarnpkg.com/cli/install"
+        }
+      ],
+      "learnMore": "Commit yarn.lock changes in the same commit as package.json edits so automated builds never fail YN0028."
+    },
+    {
+      "id": "typescript-compile-error",
+      "title": "TypeScript compiler reported type or syntax error",
+      "category": "runtime",
+      "severity": "medium",
+      "priority": 755,
+      "matchers": {
+        "anyOutputRegex": [
+          "error TS\\d+:"
+        ]
+      },
+      "whyItHappened": "tsc detected a type mismatch, missing type declaration (@types/*), or syntax error in one of your TypeScript source files.",
+      "whyItMatters": "Type errors often catch real null-pointer bugs, wrong API arguments, or missing imports before runtime.",
+      "steps": [
+        {
+          "title": "Run tsc --noEmit to list all diagnostics cleanly",
+          "explanation": "Read the first TS error code and file:line location printed by the compiler.",
+          "command": "npx tsc --noEmit",
+          "risky": false
+        },
+        {
+          "title": "Install missing @types package if TS7016 is reported",
+          "explanation": "If TypeScript complains a third-party library lacks type declarations, install its @types/<pkg> devDependency or add a module declaration.",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "npx tsc --noEmit",
+      "sources": [
+        {
+          "label": "TypeScript Docs: tsc CLI Options",
+          "url": "https://www.typescriptlang.org/docs/handbook/compiler-options.html"
+        }
+      ],
+      "learnMore": "Fix the first reported TypeScript error first; downstream type errors often disappear once the initial import or interface issue is resolved."
+    },
+    {
+      "id": "generic-eacces-permission",
+      "title": "File, script, or privileged port permission denied (EACCES)",
+      "category": "config",
+      "severity": "high",
+      "priority": 720,
+      "matchers": {
+        "anyOutputRegex": [
+          "EACCES: permission denied",
+          "PermissionError: \\[Errno 13\\]",
+          "Permission denied"
+        ]
+      },
+      "whyItHappened": "The OS denied read, write, execute, or socket-bind permission for the requested path or port (for example, missing +x on a script or binding a port below 1024 on Unix).",
+      "whyItMatters": "Blindly applying chmod 777 or running apps as root weakens system security; granting only the needed permission fixes the root cause safely.",
+      "steps": [
+        {
+          "title": "Check file ownership and permissions on the target path",
+          "explanation": "Inspect who owns the file or whether an executable bit is missing.",
+          "command": "ls -la",
+          "risky": false
+        },
+        {
+          "title": "Make a shell script executable if running a local script",
+          "explanation": "If a local script lacks execute permission, add +x for the owner.",
+          "command": "chmod u+x ./script.sh",
+          "risky": false
+        },
+        {
+          "title": "Use a non-privileged port (>1024) for local development servers",
+          "explanation": "Ports below 1024 require elevated capabilities on Linux/macOS; bind 3000 or 8080 locally instead.",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "whoami",
+      "sources": [
+        {
+          "label": "Node.js Docs: Common System Errors (EACCES)",
+          "url": "https://nodejs.org/api/errors.html#common-system-errors"
+        }
+      ],
+      "learnMore": "On Windows, EACCES can also appear when another open program (antivirus, IDE watcher, or a running server) holds an exclusive file handle."
+    },
+    {
+      "id": "generic-enoent-path",
+      "title": "File or directory does not exist (ENOENT / FileNotFoundError)",
+      "category": "config",
+      "severity": "medium",
+      "priority": 710,
+      "matchers": {
+        "anyOutputRegex": [
+          "ENOENT: no such file or directory",
+          "FileNotFoundError: \\[Errno 2\\] No such file or directory",
+          "cannot find the path specified"
+        ]
+      },
+      "whyItHappened": "A command or script tried to open or execute a file path that does not exist relative to your current working directory (or a build output directory has not been generated yet).",
+      "whyItMatters": "Relative paths depend on where you launch the command from, so running from the wrong directory breaks file lookups immediately.",
+      "steps": [
+        {
+          "title": "Verify your current working directory and target path",
+          "explanation": "Check whether the file exists relative to pwd or needs a build step first.",
+          "command": "pwd && ls -la",
+          "risky": false
+        },
+        {
+          "title": "Create missing config or build output if needed",
+          "explanation": "If the missing file is .env, copy it from .env.example; if it is dist/, run the build script.",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "pwd",
+      "sources": [
+        {
+          "label": "Node.js Docs: Common System Errors (ENOENT)",
+          "url": "https://nodejs.org/api/errors.html#common-system-errors"
+        }
+      ],
+      "learnMore": "Relative paths in terminal commands resolve from the shell's current directory, not necessarily the directory containing the script file."
+    },
+    {
+      "id": "docker-daemon-unreachable",
+      "title": "Cannot connect to the Docker daemon",
+      "category": "config",
+      "severity": "medium",
+      "priority": 700,
+      "matchers": {
+        "anyOutputRegex": [
+          "Cannot connect to the Docker daemon",
+          "Is the docker daemon running",
+          "dockerDesktopLinuxEngine.*The system cannot find the file specified"
+        ]
+      },
+      "whyItHappened": "The Docker CLI could not reach the local Docker Engine socket because Docker Desktop or the dockerd service is not running, or your user lacks socket permissions.",
+      "whyItMatters": "Container builds, compose stacks, and testcontainers cannot run until the engine daemon is active.",
+      "steps": [
+        {
+          "title": "Start Docker Desktop (Windows/macOS) or the docker service (Linux)",
+          "explanation": "Launch Docker Desktop and wait until the engine status shows running, or start systemd service on Linux.",
+          "command": "docker context ls",
+          "risky": false
+        },
+        {
+          "title": "Verify the daemon responds to docker info",
+          "explanation": "Confirm the CLI can talk to the engine.",
+          "command": "docker info",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "docker ps",
+      "sources": [
+        {
+          "label": "Docker Docs: Troubleshoot the Docker daemon",
+          "url": "https://docs.docker.com/config/daemon/troubleshoot/"
+        }
+      ],
+      "learnMore": "Docker CLI is only a thin HTTP client; all container execution happens inside the background daemon."
+    },
+    {
+      "id": "missing-env-variable",
+      "title": "Required environment variable is missing or undefined",
+      "category": "config",
+      "severity": "medium",
+      "priority": 690,
+      "matchers": {
+        "anyOutputRegex": [
+          "Missing required environment variable",
+          "Environment variable .* is (not set|missing|required)",
+          "os\\.environ\\['[^']+'\\].*KeyError"
+        ]
+      },
+      "whyItHappened": "The application expected a configuration variable or credential in process.env / os.environ, but it was neither exported in the shell nor loaded from a local .env file.",
+      "whyItMatters": "Reading configuration from env vars keeps secrets out of Git, so a fresh clone needs a local .env created from .env.example.",
+      "steps": [
+        {
+          "title": "Check if .env.example exists and copy it to .env",
+          "explanation": "Create a local .env file from the repository template without committing it.",
+          "command": "cp .env.example .env",
+          "risky": false
+        },
+        {
+          "title": "Populate the missing variable in .env and ensure .env is gitignored",
+          "explanation": "Fill in the required key value locally and confirm .env appears in .gitignore.",
+          "command": "git check-ignore -v .env",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "git check-ignore -v .env",
+      "sources": [
+        {
+          "label": "The Twelve-Factor App: Config",
+          "url": "https://12factor.net/config"
+        }
+      ],
+      "learnMore": "Never commit .env files with real values; commit .env.example with empty placeholders so teammates know which keys are required."
+    },
+    {
+      "id": "npm-network-or-ssl-error",
+      "title": "Package manager network or TLS connection error",
+      "category": "package-manager",
+      "severity": "medium",
+      "priority": 680,
+      "matchers": {
+        "anyOutputRegex": [
+          "code (ETIMEDOUT|ECONNRESET|ENOTFOUND|ERR_TLS|UNABLE_TO_VERIFY_LEAF_SIGNATURE)",
+          "request to https://registry\\.npmjs\\.org/.* failed"
+        ]
+      },
+      "whyItHappened": "The package manager could not reach the package registry due to offline connectivity, an HTTP proxy, or a corporate TLS certificate.",
+      "whyItMatters": "Without verified registry access or cached packages, dependency installation cannot download tarballs safely.",
+      "steps": [
+        {
+          "title": "Test connectivity to the configured registry",
+          "explanation": "Verify DNS resolution and HTTPS reachability to the registry.",
+          "command": "npm ping",
+          "risky": false
+        },
+        {
+          "title": "Check proxy or custom CA settings if behind a corporate network",
+          "explanation": "Inspect configured proxy/cafile settings without disabling TLS verification globally.",
+          "command": "npm config list",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "npm ping",
+      "sources": [
+        {
+          "label": "npm Docs: npm-config",
+          "url": "https://docs.npmjs.com/cli/v10/commands/npm-config"
+        }
+      ],
+      "learnMore": "If a corporate proxy injects its own root CA, set NODE_EXTRA_CA_CERTS or npm config set cafile instead of disabling strict-ssl."
+    },
+    {
+      "id": "node-heap-out-of-memory",
+      "title": "Node.js process ran out of heap memory",
+      "category": "runtime",
+      "severity": "high",
+      "priority": 670,
+      "matchers": {
+        "anyOutputRegex": [
+          "FATAL ERROR:.*JavaScript heap out of memory",
+          "ERR_WORKER_OUT_OF_MEMORY"
+        ]
+      },
+      "whyItHappened": "A bundler, test runner, or Node script exceeded V8's default heap limit while processing large files or an unintentional infinite data structure.",
+      "whyItMatters": "Crashing mid-build leaves partial artifacts; raising the heap limit temporarily unblocks large builds while you check for memory leaks.",
+      "steps": [
+        {
+          "title": "Retry the build with an increased Node heap limit",
+          "explanation": "Pass --max-old-space-size=4096 via NODE_OPTIONS for the build command.",
+          "command": "NODE_OPTIONS=\"--max-old-space-size=4096\" npm run build",
+          "risky": false
+        },
+        {
+          "title": "Check for circular imports or huge glob/watch inclusions",
+          "explanation": "Ensure build tools exclude node_modules, dist, and large binary assets.",
+          "risky": false
+        }
+      ],
+      "verifyCommand": "node -e \"console.log(require('v8').getHeapStatistics().heap_size_limit / 1024 / 1024, 'MB')\"",
+      "sources": [
+        {
+          "label": "Node.js Docs: --max-old-space-size",
+          "url": "https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-megabytes"
+        }
+      ],
+      "learnMore": "V8 caps heap memory proactively to protect OS stability; setting NODE_OPTIONS lets large TypeScript/webpack builds use up to 4 GB when available."
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+bash: gti: command not found

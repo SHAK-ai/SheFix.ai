@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "run.py", line 4, in <module>
+    open("/etc/hosts", "w")
+PermissionError: [Errno 13] Permission denied: '/etc/hosts'

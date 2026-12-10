@@ -1,0 +1,185 @@
+{
+  "name": "shefix-ai",
+  "displayName": "SheFix.ai by SHAK",
+  "description": "SheFix.ai by SHAK detects terminal errors, explains them in simple Urdu-English, and brings a Tavus Pal into the right-side panel.",
+  "version": "0.4.0",
+  "publisher": "SHAK",
+  "repository": { "type": "git", "url": "https://github.com/SHAK-ai/SheFix.ai.git" },
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.106.0"
+  },
+  "categories": [
+    "Other",
+    "Debuggers"
+  ],
+  "keywords": [
+    "terminal",
+    "error",
+    "fix",
+    "git",
+    "npm",
+    "python",
+    "debugging"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "shefix.analyzeLastCommand",
+        "title": "SheFix.ai: Analyze Last Command"
+      },
+      {
+        "command": "shefix.openPanel",
+        "title": "SheFix.ai: Open Fix Guide Panel"
+      },
+      {
+        "command": "shefix.focusView",
+        "title": "SheFix.ai: Focus on SheFix.ai View"
+      },
+      {
+        "command": "shefix.setApiKey",
+        "title": "SheFix.ai: Set LLM API Key"
+      },
+      {
+        "command": "shefix.clearApiKey",
+        "title": "SheFix.ai: Clear LLM API Key"
+      }
+    ],
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "shefixContainer",
+          "title": "SheFix.ai",
+          "icon": "media/shefix-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "shefixContainer": [
+        {
+          "type": "webview",
+          "id": "shefix.guideView",
+          "name": "SheFix.ai"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "shefix.guideView",
+        "contents": "SheFix.ai automatically analyzes failed terminal commands and brings SHAK's Pal into this view. Run a command to begin, or use [Analyze Last Command](command:shefix.analyzeLastCommand)."
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "shefix.focusView",
+        "key": "ctrl+alt+f",
+        "mac": "cmd+alt+f"
+      }
+    ],
+    "configuration": {
+      "title": "SheFix.ai",
+      "properties": {
+        "shefix.backendUrl": {
+          "type": "string",
+          "default": "https://shefix-ai.vercel.app",
+          "description": "SheFix.ai backend URL. The backend keeps Tavus and LLM secrets off the extension and creates Pal conversations."
+        },
+        "shefix.tavus.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start the configured Tavus Pal automatically when a terminal error is analyzed."
+        },
+        "shefix.tavus.palId": {
+          "type": "string",
+          "default": "p6840003177e",
+          "description": "Tavus Pal ID used by the SheFix.ai backend."
+        },
+        "shefix.autoDetect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically analyze failed integrated-terminal commands when shell integration is available."
+        },
+        "shefix.autoReveal": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reveal and focus the SheFix.ai view when a terminal command fails."
+        },
+        "shefix.autoOpen": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Legacy alias for `shefix.autoReveal`."
+        },
+        "shefix.offlineRulesOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Use only the offline deterministic rule engine and never send sanitized errors to an LLM."
+        },
+        "shefix.maxOutputChars": {
+          "type": "number",
+          "default": 8000,
+          "minimum": 1000,
+          "maximum": 50000,
+          "description": "Maximum number of tail characters retained from captured terminal output."
+        },
+        "shefix.llm.analysisTimeoutMs": {
+          "type": "number",
+          "default": 20000,
+          "minimum": 3000,
+          "maximum": 120000,
+          "description": "Maximum time to wait for optional LLM fallback analysis."
+        },
+        "shefix.privacy.sendRedactedContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "Allow optional LLM fallback to send locally redacted command context. Deterministic rules never need this."
+        },
+        "shefix.llm.provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "anthropic"
+          ],
+          "default": "openai",
+          "description": "LLM provider used for unmatched errors (Layer 2 fallback)."
+        },
+        "shefix.llm.model": {
+          "type": "string",
+          "default": "gpt-4o-mini",
+          "description": "Model identifier for the configured LLM provider."
+        },
+        "shefix.llm.baseUrl": {
+          "type": "string",
+          "default": "https://api.openai.com/v1",
+          "description": "Base URL for OpenAI-compatible or Anthropic API endpoints."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test dist-test/test/unit/*.test.js",
+    "test:build": "tsc -p tsconfig.test.json",
+    "test:e2e": "node dist-test/test/e2e/runTest.js",
+    "build:web": "npm run build --prefix web",
+    "package": "vsce package --no-dependencies --allow-missing-repository"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.106.0",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "@daily-co/daily-js": "^0.95.0",
+    "mermaid": "^11.4.1"
+  }
+}

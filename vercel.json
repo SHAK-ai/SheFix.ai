@@ -1,0 +1,10 @@
+{
+  "installCommand": "npm install && npm install --prefix web",
+  "buildCommand": "npm run build:web",
+  "outputDirectory": "web/dist",
+  "functions": {
+    "api/**/*.ts": {
+      "maxDuration": 30
+    }
+  }
+}
